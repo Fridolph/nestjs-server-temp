@@ -15,6 +15,7 @@ import { JwtStrategy } from '../auth.strategy.ts'
 import { JwtGuard } from '../../common/guards/jwt.guard.ts'
 import { UserService } from '../../user/user.service.ts'
 import type { UserIdentity } from '../../user/user.types.ts'
+import { HttpConfigService } from '../../common/config/http-config.service.ts'
 
 @Controller('protected')
 class ProtectedController {
@@ -52,8 +53,8 @@ describe('认证 HTTP：真实 Passport、签名、续期及退出，持久化�
 		password = await argon2.hash('learning!123')
 		const module = await Test.createTestingModule({
 			imports: [PassportModule], controllers: [AuthController, ProtectedController],
-			providers: [AuthService, AuthSessionService, AuthHttp, AuthRequestGuard, JwtStrategy, JwtGuard,
-				{ provide: ConfigService, useValue: { get: (key: string) => ({ NODE_ENV: 'development' })[key as 'NODE_ENV'], getOrThrow: () => 'test-session-secret' } },
+			providers: [AuthService, AuthSessionService, HttpConfigService, AuthHttp, AuthRequestGuard, JwtStrategy, JwtGuard,
+				{ provide: ConfigService, useValue: { get: (key: string) => ({ NODE_ENV: 'development', VERSION: 'v1' })[key as 'NODE_ENV'], getOrThrow: () => 'test-session-secret' } },
 				{ provide: JwtService, useValue: jwt }, { provide: AuthSessionRepository, useValue: repository },
 				{ provide: UserService, useValue: {
 					findOneByUsername: async () => ({ id: 9, username: 'learner', password, roleId: 3, isActive: active }),
@@ -146,17 +147,17 @@ describe('认证 HTTP：真实 Passport、签名、续期及退出，持久化�
 
 it('生产环境 Cookie 必须 Secure，且拒绝没有明确 Origin 配置的启动', () => {
 	const config = { get: (key: string) => ({ NODE_ENV: 'production', AUTH_ALLOWED_ORIGINS: 'https://admin.example.com' })[key as 'NODE_ENV'] }
-	const http = new AuthHttp(config as unknown as ConfigService)
+	const http = new AuthHttp(new HttpConfigService(config as unknown as ConfigService))
 	const cookie = vi.fn()
-	http.writeRefresh({ cookie } as never, 'opaque', new Date())
+	http.writeRefresh({ cookie, clearCookie: vi.fn() } as never, 'opaque', new Date())
 	expect(cookie.mock.calls[0][2]).toMatchObject({ httpOnly: true, secure: true, sameSite: 'lax' })
-	expect(() => new AuthHttp({ get: () => 'production' } as unknown as ConfigService)).toThrow()
+	expect(() => new HttpConfigService(new ConfigService({ NODE_ENV: 'production' }))).toThrow('AUTH_ALLOWED_ORIGINS')
 })
 
 
 it('前缀带斜杠时 Cookie 路径仍规范化为 /api/v1/auth', () => {
-	const http = new AuthHttp({ get: (key: string) => ({ PREFIX: '/api/', VERSION: '/v1/' })[key as 'PREFIX'] } as unknown as ConfigService)
+	const http = new AuthHttp(new HttpConfigService(new ConfigService({ PREFIX: '/api/', VERSION: 'v1' })))
 	const cookie = vi.fn()
-	http.writeRefresh({ cookie } as never, 'opaque', new Date())
+	http.writeRefresh({ cookie, clearCookie: vi.fn() } as never, 'opaque', new Date())
 	expect(cookie.mock.calls[0][2].path).toBe('/api/v1/auth')
 })

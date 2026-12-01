@@ -38,12 +38,13 @@ JWT 自身无法被“删除”。旧 JWT 仍可验签，但 Passport 每次都�
 
 refresh 在同一事务锁住会话并比较旧摘要，成功后轮换；旧 refresh 重放则撤销整个会话。撤销结果在事务提交后才转为 401，避免抛异常回滚撤销。前端单标签页合并续期，并用 Web Locks 串行同源多标签页轮换。轮换响应若在网络中丢失，客户端可能需要重新登录，这是严格重放检测的取舍。
 
-Cookie 固定 HttpOnly、SameSite=Lax，路径为 `/<PREFIX>/<VERSION>/auth`；生产 Secure。认证响应 `Cache-Control: no-store`。认证写接口与 CORS 共用来源配置，CORS 开启 credentials。日志不记录完整请求头、令牌和响应体。
+Cookie 固定 HttpOnly、SameSite=Lax，无版本路径为 `/<PREFIX>/auth`，单版本路径为 `/<PREFIX>/v<版本号>/auth`，多版本共享 `/<PREFIX>`；生产 Secure。签发或清理 Cookie 时同步清理当前配置可推导的其他作用域，避免版本切换后同名凭据冲突。认证响应 `Cache-Control: no-store`。认证写接口与 CORS 共用来源配置，CORS 开启时携带 credentials。日志不记录完整请求头、令牌和响应体。
 
 未配置时，开发默认允许 localhost/127.0.0.1 的 3000 和 3050 端口；生产必须显式配置。允许任意来源：
 
 ```dotenv
 AUTH_ALLOWED_ORIGINS=*
+ENABLE_CORS=true
 ```
 
 `*` 会同时放开 CORS 和认证写接口的 Origin 校验，表示信任所有网站。由于携带 Cookie，响应头会回显具体请求 Origin，并设置 `Vary: Origin`，不会返回 `Access-Control-Allow-Origin: *`。浏览器的 SameSite 与第三方 Cookie 策略仍生效，放开 CORS 不代表跨站请求一定携带 Cookie。
@@ -54,7 +55,7 @@ AUTH_ALLOWED_ORIGINS=*
 AUTH_ALLOWED_ORIGINS=https://admin.example.com
 ```
 
-多个 origin 用英文逗号分隔，不带路径或末尾斜杠。生产仍需现有 SECRET、数据库及服务端口配置，使用 HTTPS。同源 Nuxt `/api/v1` 代理需指向部署环境真实后端；本例默认目标仅适用于本机开发。
+多个 origin 用英文逗号分隔，不带路径或末尾斜杠。`ENABLE_CORS` 默认为 false，只有 true 才调用 `enableCors`；关闭后不返回跨域许可头，认证写接口仍校验来源及自定义头，同源 Nuxt 代理可以正常使用。生产仍需现有 SECRET、数据库及服务端口配置，使用 HTTPS。同源 Nuxt `/api/v1` 代理需指向部署环境真实后端；本例默认目标仅适用于本机开发。
 
 ## 迁移与验证
 

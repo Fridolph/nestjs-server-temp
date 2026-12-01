@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config'
 import { Test } from '@nestjs/testing'
 import request from 'supertest'
 import { AuthHttp, AuthRequestGuard } from '../auth-http.ts'
+import { HttpConfigService } from '../../common/config/http-config.service.ts'
 
 @Controller('auth')
 @UseGuards(AuthRequestGuard)
@@ -13,7 +14,7 @@ class CorsAuthController {
 }
 
 function configFor(origins: string) {
-	return new ConfigService({ NODE_ENV: 'production', AUTH_ALLOWED_ORIGINS: origins })
+	return new ConfigService({ NODE_ENV: 'production', AUTH_ALLOWED_ORIGINS: origins, ENABLE_CORS: 'true' })
 }
 
 describe.each([
@@ -24,10 +25,11 @@ describe.each([
 	beforeAll(async () => {
 		const module = await Test.createTestingModule({
 			controllers: [CorsAuthController],
-			providers: [AuthHttp, AuthRequestGuard, { provide: ConfigService, useValue: configFor(setting) }],
+			providers: [HttpConfigService, AuthHttp, AuthRequestGuard, { provide: ConfigService, useValue: configFor(setting) }],
 		}).compile()
 		app = module.createNestApplication()
-		app.enableCors(app.get(AuthHttp).corsOptions)
+		const config = app.get(HttpConfigService)
+		if (config.enableCors) app.enableCors(config.corsOptions)
 		await app.init()
 	})
 	afterAll(async () => { await app?.close() })
@@ -60,5 +62,5 @@ describe.each([
 
 it.each(['', 'https://*.example.com', 'https://example.com/path', 'https://example.com/', 'null', '*,invalid'])
 	('拒绝非法来源配置：%s', setting => {
-		expect(() => new AuthHttp(configFor(setting))).toThrow('AUTH_ALLOWED_ORIGINS')
+		expect(() => new HttpConfigService(configFor(setting))).toThrow('AUTH_ALLOWED_ORIGINS')
 	})
